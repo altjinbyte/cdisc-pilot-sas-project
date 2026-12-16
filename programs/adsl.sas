@@ -1,15 +1,8 @@
-/************************************************************ 
-Program: adsl.sas
-Purpose: Create ADSL (subject-level analysis dataset), Part 1
-Input: sdtm.dm
-Output: adam.adsl
-Author: Altjin Tuguldur
-Date: Dec 2026
-************************************************************/
+/******************************************************************* PART 1 *******************************************************************/
 
-libname sdtm "~/cdisc/sdtm_sas";
+libname sdtm "/home/u64588614/cdisc/sdtm_sas";
 
-libname adam "~/cdisc/adam_sas";
+libname adam "/home/u64588614/cdisc/adam_sas";
 
 data adam.adsl;
 	set sdtm.dm;
@@ -93,3 +86,126 @@ proc sql;
 		   count (distinct usubjid) as subj_num
 	from adam.adsl;
 quit;
+
+/******************************************************************* PART 2 *******************************************************************/
+
+*formatting char dates to sas dates;
+data work.ex_dates;
+	set sdtm.ex;
+	exstdt=input(exstdtc, yymmdd10.);
+	exendt=input(exendtc, yymmdd10.);
+	format exstdt exendt date9.;
+run;
+
+*checking to see if dates created are accurate;
+proc print data=work.ex_dates (obs=10);
+	var usubjid exstdt exstdtc exendt exendtc;
+run;
+
+
+*sorting domain ex by usubjid;
+proc sort data=work.ex_dates;
+	by usubjid exstdt;
+run;
+
+*creating a table with only 1 row per usubjid;
+data work.ex_1row;
+	set work.ex_dates;
+	by usubjid;
+	retain trtsdt;
+	if first.usubjid then trtsdt=exstdt;
+	if last.usubjid then do;
+		lastexendt=exendt;
+		output;
+	end;
+	keep usubjid trtsdt lastexendt;
+	format trtsdt lastexendt date9.;
+run;
+
+
+*checking to see if the rows with missing end date are correct by usubjid;
+proc print data=work.ex_1row;
+	where lastexendt eq .;
+run;
+
+*checking to see if row counts match;
+proc sql;
+	select count(*) as n_rows,
+	       count(distinct usubjid) as n_subj
+	from work.ex_1row;
+
+	select count(distinct usubjid) as n_subj_in_ex
+	from sdtm.ex;
+quit;
+
+*Before merging work.ex_1row with adam.adsl, I will be sorting adam.adsl by usubjid just in case it's not properly sorted;
+proc sort data=adam.adsl;
+	by usubjid;
+run;
+
+*Here, I am merging my phase 1 with phase 2 by usubjid now that each usubjid gets 1 row;
+data adam.adsl;
+	merge work.ex_1row adam.adsl (in=inA);
+	by usubjid;
+	
+	rfxendt=input(rfxendtc, yymmdd10.);
+	rfendt=input(rfendtc, yymmdd10.);
+	
+	/* missing lastexendt dates were derived from rfxendt and rfendt sequentially */
+	/* lastexendt was here used as a helper variable */
+	trtedt=lastexendt;
+	if trtedt=. then trtedt=rfxendt;
+	if trtedt=. then trtedt=rfendt;
+	
+	if inA;
+	
+	trtdurd=trtedt-trtsdt+1;
+	
+	format rfxendt rfendt trtedt date9.;
+	
+	if trtsdt ne . then SAFFL = 'Y';
+		else SAFFL = 'N';
+		
+	label trtsdt='Date of First Exposure to Treatment'
+		  trtedt='Date of Last Exposure to Treatment'
+		  trtdurd='Total Treatment Duration'
+		  saffl='Safety Population Flag';
+		  
+	/* MAKE SURE TO UNCOMMENT DROP STATEMENT */
+	*drop lastexendt rfxendt rfendt;
+	
+run;
+
+*QC Checks;
+
+*Confirm the 4 new variables TRTSDT, TRTEDT, TRTDURD, SAFFL exist with labels, and helped variables are dropped;
+proc contents data=adam.adsl varnum;
+	run;
+
+*Safety population by actual treatment. Expect all SAFFL='Y';
+proc freq data=adam.adsl;
+	tables trt01a*saffl / list missing;
+run;
+
+*Date logic check;
+proc print data=adam.adsl;
+	where trtsdt > trtedt;
+run;
+
+*Verify imputed TRTEDT for the 6 subjects whose final EX record had a missing end date. Expect 4 to match RFXENDT and 2 to match RFENDT;
+proc print data=adam.adsl;
+	var usubjid lastexendt rfxendt rfendt trtedt;
+	where lastexendt = .;
+run;
+
+*Reasonableness check on treatment duration. Expect no missing or negative values, planned treatment was about 26 weeks;
+proc means data=adam.adsl nmiss n mean min max;
+	var trtdurd;
+run;
+
+*Investigate durations over 200 days. Findings: 2 subjects had more than 200 days, neither imputed, last dose consistent with RFXENDT, no changes made;
+proc print data=adam.adsl;
+	where trtdurd > 200;
+	var usubjid trt01a trtsdt trtedt trtdurd rfxendtc rfendtc;
+run;
+
