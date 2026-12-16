@@ -1,3 +1,8 @@
+ Purpose:  Create ADSL (subject-level analysis dataset)
+           Part 1: treatment, age group, ITT flag (from DM)
+           Part 2: treatment dates, duration, safety flag (from EX)
+ Input:    sdtm.dm, sdtm.ex
+
 /******************************************************************* PART 1 *******************************************************************/
 
 libname sdtm "/home/u64588614/cdisc/sdtm_sas";
