@@ -20,7 +20,7 @@ CDISC Pilot 01 is based on a randomized, placebo-controlled trial of a **xanomel
 |---|---|---|
 | Import SDTM XPT files | — | Done |
 | ADSL Part 1: treatment variables, age groups, ITT flag | `programs/adsl.sas` | Done |
-| ADSL Part 2: treatment dates, duration, safety flag (from EX) | `programs/adsl.sas` | In progress |
+| ADSL Part 2: treatment dates, duration, safety flag (from EX) | `programs/adsl.sas` | Done |
 | ADSL Part 3: study completion and discontinuation (from DS) | `programs/adsl.sas` | Planned |
 | Demographics table | — | Planned |
 | ADAE + adverse events summary table | — | Planned |
